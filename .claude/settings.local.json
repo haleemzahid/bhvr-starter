@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bun run:*)",
+      "Bash(bunx wrangler:*)",
+      "Bash(bun add:*)",
+      "Bash(bun install:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

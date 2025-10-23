@@ -1,0 +1,19 @@
+{
+    "$schema": "./node_modules/wrangler/config-schema.json",
+    "name": "bhvr-testing-unified",
+    "main": "./server/dist/index.js",
+    "compatibility_date": "2025-05-25",
+    "assets": {
+        "directory": "./client/dist",
+        "not_found_handling": "single-page-application"
+    },
+    "compatibility_flags": ["nodejs_compat"],
+    "workers_dev": true,
+    "d1_databases": [
+        {
+            "binding": "DB",
+            "database_name": "bhvr-todos",
+            "database_id": "55edef13-4aac-459f-a4c8-2fa10fea160d"
+        }
+    ]
+}
