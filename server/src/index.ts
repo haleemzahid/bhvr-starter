@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { ApiResponse } from "shared/dist";
 import { todos } from "./routes/todos";
+import { auth } from "./routes/auth";
 
 type Bindings = {
 	DB: D1Database;
@@ -23,6 +24,9 @@ app.get("/hello", async (c) => {
 
 	return c.json(data, { status: 200 });
 });
+
+// Mount auth routes
+app.route("/", auth);
 
 // Mount todo routes
 app.route("/todos", todos);

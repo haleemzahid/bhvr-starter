@@ -1,17 +1,41 @@
 import { Hono } from "hono";
+import { authMiddleware } from "../middleware/auth";
 
 type Bindings = {
 	DB: D1Database;
 };
 
-const todos = new Hono<{ Bindings: Bindings }>();
+type Variables = {
+	user: {
+		id: string;
+		email: string;
+		name: string;
+	} | null;
+	session: {
+		id: string;
+		userId: string;
+		expiresAt: Date;
+	} | null;
+};
 
-// Get all todos
+const todos = new Hono<{ Bindings: Bindings; Variables: Variables }>();
+
+// Apply auth middleware to all routes
+todos.use("/*", authMiddleware);
+
+// Get all todos for the authenticated user
 todos.get("/", async (c) => {
 	try {
+		const user = c.get("user");
+		if (!user) {
+			return c.json({ error: "Unauthorized", success: false }, 401);
+		}
+
 		const { results } = await c.env.DB.prepare(
-			"SELECT * FROM todos ORDER BY created_at DESC"
-		).all();
+			"SELECT * FROM todos WHERE user_id = ? ORDER BY created_at DESC"
+		)
+			.bind(user.id)
+			.all();
 
 		return c.json({ todos: results, success: true });
 	} catch (error) {
@@ -19,9 +43,14 @@ todos.get("/", async (c) => {
 	}
 });
 
-// Create a new todo
+// Create a new todo for the authenticated user
 todos.post("/", async (c) => {
 	try {
+		const user = c.get("user");
+		if (!user) {
+			return c.json({ error: "Unauthorized", success: false }, 401);
+		}
+
 		const { title } = await c.req.json();
 
 		if (!title) {
@@ -29,12 +58,16 @@ todos.post("/", async (c) => {
 		}
 
 		const { meta } = await c.env.DB.prepare(
-			"INSERT INTO todos (title) VALUES (?)"
-		).bind(title).run();
+			"INSERT INTO todos (title, user_id) VALUES (?, ?)"
+		)
+			.bind(title, user.id)
+			.run();
 
 		const todo = await c.env.DB.prepare(
 			"SELECT * FROM todos WHERE id = ?"
-		).bind(meta.last_row_id).first();
+		)
+			.bind(meta.last_row_id)
+			.first();
 
 		return c.json({ todo, success: true }, 201);
 	} catch (error) {
@@ -42,9 +75,14 @@ todos.post("/", async (c) => {
 	}
 });
 
-// Update a todo
+// Update a todo (only if it belongs to the authenticated user)
 todos.put("/:id", async (c) => {
 	try {
+		const user = c.get("user");
+		if (!user) {
+			return c.json({ error: "Unauthorized", success: false }, 401);
+		}
+
 		const id = c.req.param("id");
 		const { title, completed } = await c.req.json();
 
@@ -66,15 +104,23 @@ todos.put("/:id", async (c) => {
 		}
 
 		updates.push("updated_at = CURRENT_TIMESTAMP");
-		values.push(id);
+		values.push(user.id, id);
 
 		await c.env.DB.prepare(
-			`UPDATE todos SET ${updates.join(", ")} WHERE id = ?`
-		).bind(...values).run();
+			`UPDATE todos SET ${updates.join(", ")} WHERE user_id = ? AND id = ?`
+		)
+			.bind(...values)
+			.run();
 
 		const todo = await c.env.DB.prepare(
-			"SELECT * FROM todos WHERE id = ?"
-		).bind(id).first();
+			"SELECT * FROM todos WHERE id = ? AND user_id = ?"
+		)
+			.bind(id, user.id)
+			.first();
+
+		if (!todo) {
+			return c.json({ error: "Todo not found", success: false }, 404);
+		}
 
 		return c.json({ todo, success: true });
 	} catch (error) {
@@ -82,12 +128,21 @@ todos.put("/:id", async (c) => {
 	}
 });
 
-// Delete a todo
+// Delete a todo (only if it belongs to the authenticated user)
 todos.delete("/:id", async (c) => {
 	try {
+		const user = c.get("user");
+		if (!user) {
+			return c.json({ error: "Unauthorized", success: false }, 401);
+		}
+
 		const id = c.req.param("id");
 
-		await c.env.DB.prepare("DELETE FROM todos WHERE id = ?").bind(id).run();
+		await c.env.DB.prepare(
+			"DELETE FROM todos WHERE id = ? AND user_id = ?"
+		)
+			.bind(id, user.id)
+			.run();
 
 		return c.json({ success: true });
 	} catch (error) {
